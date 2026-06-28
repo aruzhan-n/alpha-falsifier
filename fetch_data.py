@@ -1,53 +1,53 @@
 """
-Шаг 2: скачиваем исторические дневные свечи с Binance (публичный API, без ключа).
-Сохраняем в data/btc_daily.csv
+Step 2: download historical daily candles from Binance (public API, no key required).
+Save to data/btc_daily.csv
 """
 import time
 import requests
 import pandas as pd
 
-# --- параметры: что и как качаем ---
-SYMBOL = "BTCUSDT"      # пара: биткоин к доллару (стейблкоин USDT)
-INTERVAL = "1d"         # таймфрейм: одна свеча = один день
-LIMIT = 1000            # сколько свечей (макс 1000 за запрос ~= 3 года дневных данных)
+# --- parameters: what and how we download ---
+SYMBOL = "BTCUSDT"      # pair: bitcoin against the dollar (USDT stablecoin)
+INTERVAL = "1d"         # timeframe: one candle = one day
+LIMIT = 1000            # how many candles (max 1000 per request ~= 3 years of daily data)
 
 URL = "https://api.binance.com/api/v3/klines"
 
 def main():
-    print(f"Качаю {LIMIT} свечей {SYMBOL} ({INTERVAL})...")
+    print(f"Downloading {LIMIT} candles for {SYMBOL} ({INTERVAL})...")
     params = {"symbol": SYMBOL, "interval": INTERVAL, "limit": LIMIT}
     resp = requests.get(URL, params=params, timeout=30)
-    resp.raise_for_status()          # если ошибка сети/HTTP — упадём здесь с понятным сообщением
-    raw = resp.json()                # приходит список списков
+    resp.raise_for_status()          # on a network/HTTP error we fail here with a clear message
+    raw = resp.json()                # comes back as a list of lists
 
-    # Binance отдаёт 12 колонок на свечу. Нам важны первые 6.
+    # Binance returns 12 columns per candle. We only care about the first 6.
     cols = ["open_time", "open", "high", "low", "close", "volume",
             "close_time", "qav", "trades", "tbav", "tqav", "ignore"]
     df = pd.DataFrame(raw, columns=cols)
 
-    # --- отрезаем неполную (ещё формирующуюся) свечу ---
-    # close_time = момент закрытия свечи в миллисекундах.
-    # Если он в будущем относительно "сейчас" -> свеча ещё не закрылась, выкидываем.
+    # --- drop the incomplete (still-forming) candle ---
+    # close_time = the candle's close moment in milliseconds.
+    # If it is in the future relative to "now" -> the candle hasn't closed yet, discard it.
     df["close_time"] = df["close_time"].astype("int64")
-    now_ms = int(time.time() * 1000)          # текущее время в миллисекундах
+    now_ms = int(time.time() * 1000)          # current time in milliseconds
     before = len(df)
-    df = df[df["close_time"] < now_ms].copy()  # оставляем только закрытые свечи
+    df = df[df["close_time"] < now_ms].copy()  # keep only closed candles
     dropped = before - len(df)
     if dropped:
-        print(f"Отрезал {dropped} неполную свечу (ещё формируется)")
+        print(f"Dropped {dropped} incomplete candle (still forming)")
 
-    # open_time приходит в миллисекундах -> превращаем в нормальную дату
+    # open_time arrives in milliseconds -> convert it into a normal date
     df["date"] = pd.to_datetime(df["open_time"], unit="ms")
 
-    # оставляем только нужное и переводим строки в числа
+    # keep only what we need and convert the strings into numbers
     df = df[["date", "open", "high", "low", "close", "volume"]].copy()
     for c in ["open", "high", "low", "close", "volume"]:
         df[c] = df[c].astype(float)
 
     df.to_csv("data/btc_daily.csv", index=False)
-    print(f"Готово: {len(df)} строк сохранено в data/btc_daily.csv")
-    print(f"Период: с {df['date'].iloc[0].date()} по {df['date'].iloc[-1].date()}")
-    print("\nПервые 3 строки:")
+    print(f"Done: {len(df)} rows saved to data/btc_daily.csv")
+    print(f"Period: from {df['date'].iloc[0].date()} to {df['date'].iloc[-1].date()}")
+    print("\nFirst 3 rows:")
     print(df.head(3).to_string(index=False))
 
 if __name__ == "__main__":

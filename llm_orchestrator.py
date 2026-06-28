@@ -1,10 +1,10 @@
 """
-ПОЛНЫЙ АВТОНОМНЫЙ ЦИКЛ:
-  LLM-АГЕНТ (придумывает гипотезы с логикой)
-      -> ФАЛЬСИФИКАТОР (проверяет вне выборки)
-      -> ПАМЯТЬ (помнит вердикты)
+FULL AUTONOMOUS LOOP:
+  LLM AGENT (comes up with hypotheses backed by logic)
+      -> FALSIFIER (tests them out of sample)
+      -> MEMORY (remembers the verdicts)
 
-Здесь машина сама генерит ОСМЫСЛЕННЫЕ гипотезы и сама их отбраковывает.
+Here the machine itself generates MEANINGFUL hypotheses and rejects them itself.
 """
 import pandas as pd
 
@@ -20,32 +20,32 @@ def run(n=5):
     split = int(len(df) * 0.70)
 
     bh = df["return_1d"]
-    print(f"Бенчмарк 'купил и держи': Sharpe={sharpe(bh):.2f}, итог={total_return(bh):+.0%}\n")
+    print(f"Benchmark 'buy and hold': Sharpe={sharpe(bh):.2f}, result={total_return(bh):+.0%}\n")
 
-    print("Шаг 1: LLM-агент придумывает гипотезы...")
+    print("Step 1: the LLM agent comes up with hypotheses...")
     hyps = generate(n)
 
     conn = memory.connect()
     survived_count = 0
 
-    print("Шаг 2: фальсификатор проверяет каждую\n" + "=" * 60)
+    print("Step 2: the falsifier tests each one\n" + "=" * 60)
     for i, h in enumerate(hyps, 1):
         signal = {"feature": h.feature, "op": h.op, "threshold": h.threshold}
 
         print(f"\n{i}. {h.rationale}")
         print(f"   {describe(signal)}")
 
-        # уже знаем эту гипотезу?
+        # do we already know this hypothesis?
         known = memory.get_verdict(conn, signal)
         if known:
             is_s, oos_s, surv = known
-            tag = "ВЫЖИЛА" if surv else "ложная альфа"
-            print(f"   [из памяти] is={is_s}  oos={oos_s}  ->  {tag}")
+            tag = "SURVIVED" if surv else "false alpha"
+            print(f"   [from memory] is={is_s}  oos={oos_s}  ->  {tag}")
             if surv:
                 survived_count += 1
             continue
 
-        # === ФАЛЬСИФИКАТОР ===
+        # === FALSIFIER ===
         pos = compile_signal(signal, df)
         ret = strategy_returns(pos, df["return_1d"])
         is_sharpe  = round(sharpe(ret.iloc[:split]), 2)
@@ -54,15 +54,15 @@ def run(n=5):
 
         memory.record(conn, signal, is_sharpe, oos_sharpe, survived)
 
-        verdict = "ВЫЖИЛА (настоящая альфа?)" if survived else "ложная альфа -> убита"
-        print(f"   проверка:  is={is_sharpe}  oos={oos_sharpe}  ->  {verdict}")
+        verdict = "SURVIVED (real alpha?)" if survived else "false alpha -> killed"
+        print(f"   test:  is={is_sharpe}  oos={oos_sharpe}  ->  {verdict}")
         if survived:
             survived_count += 1
 
     print("\n" + "=" * 60)
-    print(f"Из {len(hyps)} гипотез LLM выжило: {survived_count}")
+    print(f"Out of {len(hyps)} LLM hypotheses, survived: {survived_count}")
     if survived_count == 0:
-        print("Даже умные гипотезы Claude не прошли честную проверку — это нормально.")
+        print("Even Claude's smart hypotheses did not pass an honest test — that's normal.")
     conn.close()
 
 if __name__ == "__main__":

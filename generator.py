@@ -1,21 +1,21 @@
 """
-АГЕНТ-ГЕНЕРАТОР.
-Сам перебирает признаки x операторы x пороги и выдаёт список сигналов-словарей.
-Это замена "писать стратегии руками": человек задаёт ПРОСТРАНСТВО идей,
-машина перечисляет все варианты внутри него.
+GENERATOR AGENT.
+Enumerates features x operators x thresholds and outputs a list of signal dicts.
+This replaces "writing strategies by hand": the human defines the SPACE of ideas,
+and the machine enumerates every variant inside it.
 """
 import numpy as np
 
-# для каждого признака — разумный диапазон порогов (где имеет смысл искать)
+# for each feature — a reasonable range of thresholds (where it makes sense to search)
 FEATURE_GRID = {
-    "return_1d":     np.round(np.linspace(-0.06, 0.06, 13), 4),   # дневная доходность
-    "momentum_10":   np.round(np.linspace(-0.15, 0.15, 13), 4),   # моментум за 10 дней
-    "price_vs_ma30": np.round(np.linspace(-0.15, 0.15, 13), 4),   # цена против средней
+    "return_1d":     np.round(np.linspace(-0.06, 0.06, 13), 4),   # daily return
+    "momentum_10":   np.round(np.linspace(-0.15, 0.15, 13), 4),   # 10-day momentum
+    "price_vs_ma30": np.round(np.linspace(-0.15, 0.15, 13), 4),   # price vs moving average
 }
 OPS = [">", "<"]
 
 def generate_signals():
-    """Возвращает список всех сигналов-словарей в заданном пространстве."""
+    """Returns a list of all signal dicts in the defined space."""
     signals = []
     for feature, thresholds in FEATURE_GRID.items():
         for op in OPS:
@@ -29,5 +29,5 @@ def generate_signals():
 
 if __name__ == "__main__":
     sigs = generate_signals()
-    print(f"Сгенерировано сигналов: {len(sigs)}")
-    print("Первые 3:", sigs[:3])
+    print(f"Signals generated: {len(sigs)}")
+    print("First 3:", sigs[:3])

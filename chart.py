@@ -1,7 +1,7 @@
 """
-График для питча: визуализирует всю память.
-Каждая точка = гипотеза. Ось X = Sharpe в выборке, ось Y = Sharpe вне выборки.
-Видно главное: почти все блестят на истории (X>0) и проваливаются вне её (Y<0).
+Pitch chart: visualizes the entire memory.
+Each point = a hypothesis. X axis = in-sample Sharpe, Y axis = out-of-sample Sharpe.
+The key takeaway is clear: almost all shine on history (X>0) and fail out-of-sample (Y<0).
 """
 import sqlite3
 import pandas as pd
@@ -13,33 +13,33 @@ conn.close()
 
 fig, ax = plt.subplots(figsize=(9, 7))
 
-# точки: красные = убитые, зелёные = выжившие
+# points: red = killed, green = survived
 killed = df[df["survived"] == 0]
 alive  = df[df["survived"] == 1]
 ax.scatter(killed["is_sharpe"], killed["oos_sharpe"], c="#c0392b", alpha=0.6,
-           s=40, label=f"Ложная альфа ({len(killed)})")
+           s=40, label=f"False alpha ({len(killed)})")
 ax.scatter(alive["is_sharpe"], alive["oos_sharpe"], c="#27ae60", alpha=0.9,
-           s=80, label=f"Выжили ({len(alive)})")
+           s=80, label=f"Survived ({len(alive)})")
 
-# линии-ориентиры
+# reference lines
 ax.axhline(0, color="grey", lw=1)
 ax.axvline(0.5, color="grey", lw=0.8, ls="--")
 ax.axhline(0.5, color="grey", lw=0.8, ls="--")
 
-# зона "настоящей альфы" (оба Sharpe > 0.5)
+# "true alpha" zone (both Sharpe > 0.5)
 ax.axhspan(0.5, ax.get_ylim()[1], xmin=0, xmax=1, alpha=0.06, color="green")
-ax.text(0.55, ax.get_ylim()[1]*0.9, "зона настоящей альфы\n(работает и там, и там)",
+ax.text(0.55, ax.get_ylim()[1]*0.9, "true alpha zone\n(works in both)",
         fontsize=9, color="#27ae60")
 
-ax.set_xlabel("Sharpe В выборке (где гипотезу 'нашли')")
-ax.set_ylabel("Sharpe ВНЕ выборки (данные, которых не видели)")
-ax.set_title(f"Фальсификация альфы: {len(df)} гипотез проверено, выжило {len(alive)}\n"
-             "Большинство блестит на истории и проваливается на новых данных",
+ax.set_xlabel("IN-sample Sharpe (where the hypothesis was 'found')")
+ax.set_ylabel("OUT-of-sample Sharpe (data never seen)")
+ax.set_title(f"Alpha falsification: {len(df)} hypotheses tested, {len(alive)} survived\n"
+             "Most shine on history and fail on new data",
              fontsize=12)
 ax.legend(loc="lower left")
 fig.tight_layout()
 
 out = "falsification.png"
 fig.savefig(out, dpi=130)
-print(f"График сохранён: {out}")
-print(f"Точек всего: {len(df)} | убито: {len(killed)} | выжило: {len(alive)}")
+print(f"Chart saved: {out}")
+print(f"Total points: {len(df)} | killed: {len(killed)} | survived: {len(alive)}")

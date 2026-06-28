@@ -1,8 +1,8 @@
 """
 DEFLATED SHARPE RATIO (Bailey & Lopez de Prado).
-Поправка на multiple testing: когда проверяешь N стратегий, лучший Sharpe
-частично объясняется удачей. Считаем планку удачи и проверяем, бьёт ли её
-лучшая стратегия УБЕДИТЕЛЬНО.
+A correction for multiple testing: when you test N strategies, the best Sharpe
+is partly explained by luck. We compute the luck bar and check whether the
+best strategy beats it CONVINCINGLY.
 """
 import numpy as np
 import pandas as pd
@@ -12,13 +12,13 @@ import memory
 from dsl import compile_signal, describe
 from backtest import strategy_returns
 
-GAMMA = 0.5772156649        # постоянная Эйлера-Маскерони (в формуле ожидаемого максимума)
-DAYS = 365                  # для перевода годового Sharpe в дневной
+GAMMA = 0.5772156649        # Euler-Mascheroni constant (in the expected-maximum formula)
+DAYS = 365                  # to convert annual Sharpe to daily
 
 def expected_max_sharpe(n_trials, sr_variance):
     """
-    'Планка удачи': какой Sharpe ожидать у ЛУЧШЕЙ из n стратегий,
-    если на самом деле все они пустышки (теорема о ложной стратегии).
+    'Luck bar': the Sharpe to expect for the BEST of n strategies,
+    if in reality all of them are duds (the false strategy theorem).
     """
     a = (1 - GAMMA) * norm.ppf(1 - 1.0 / n_trials)
     b = GAMMA       * norm.ppf(1 - 1.0 / (n_trials * np.e))
@@ -29,32 +29,32 @@ def main():
     rows = memory.all_experiments(conn)   # feature, op, threshold, is_sharpe, oos_sharpe, survived
     conn.close()
 
-    is_sharpes = np.array([r[3] for r in rows], dtype=float)   # годовые Sharpe в выборке
+    is_sharpes = np.array([r[3] for r in rows], dtype=float)   # annual in-sample Sharpe
     N = len(is_sharpes)
     best_i = int(np.argmax(is_sharpes))
     best = rows[best_i]
     best_sr = is_sharpes[best_i]
 
-    # планка удачи (в годовых единицах — сравнима с нашими Sharpe)
+    # luck bar (in annual units — comparable to our Sharpe)
     var_sr = is_sharpes.var(ddof=1)
     luck_bar = expected_max_sharpe(N, var_sr)
 
-    print(f"Проверено стратегий:            {N}")
-    print(f"Лучший Sharpe в выборке:        {best_sr:.2f}   ({describe({'feature':best[0],'op':best[1],'threshold':best[2]})})")
-    print(f"Планка чистой удачи (E[max]):   {luck_bar:.2f}   <- столько дал бы лучший из {N} ПУСТЫШЕК")
+    print(f"Strategies tested:              {N}")
+    print(f"Best in-sample Sharpe:          {best_sr:.2f}   ({describe({'feature':best[0],'op':best[1],'threshold':best[2]})})")
+    print(f"Pure-luck bar (E[max]):         {luck_bar:.2f}   <- this is what the best of {N} DUDS would give")
     print()
 
-    # --- Deflated Sharpe Ratio: вероятность, что лучший реально бьёт планку удачи ---
-    # нужны асимметрия/эксцесс и длина ряда доходностей лучшей стратегии
+    # --- Deflated Sharpe Ratio: probability that the best really beats the luck bar ---
+    # we need skewness/kurtosis and the length of the best strategy's return series
     df = pd.read_csv("data/btc_features.csv", parse_dates=["date"])
     split = int(len(df) * 0.70)
     signal = {"feature": best[0], "op": best[1], "threshold": best[2]}
     ret = strategy_returns(compile_signal(signal, df), df["return_1d"]).iloc[:split].dropna()
     T = len(ret)
     sk = skew(ret)
-    ku = kurtosis(ret, fisher=False)     # обычный эксцесс (у нормального = 3)
+    ku = kurtosis(ret, fisher=False)     # regular kurtosis (3 for a normal distribution)
 
-    # формула работает в ДНЕВНЫХ единицах -> делим годовые Sharpe на sqrt(365)
+    # the formula works in DAILY units -> divide annual Sharpe by sqrt(365)
     sr_d   = best_sr  / np.sqrt(DAYS)
     bar_d  = luck_bar / np.sqrt(DAYS)
     num = (sr_d - bar_d) * np.sqrt(T - 1)
@@ -62,13 +62,13 @@ def main():
     dsr = norm.cdf(num / den)
 
     print(f"Deflated Sharpe Ratio:          {dsr:.1%}")
-    print(f"Порог доверия:                  95%")
+    print(f"Confidence threshold:           95%")
     print()
     if dsr > 0.95:
-        print("Вывод: лучшая стратегия УБЕДИТЕЛЬНО бьёт удачу. Стоит изучить дальше.")
+        print("Conclusion: the best strategy CONVINCINGLY beats luck. Worth studying further.")
     else:
-        print("Вывод: лучшая стратегия НЕ бьёт удачу убедительно (нужно >95%).")
-        print("То есть даже лучший результат — в пределах того, что даёт везение при таком числе попыток.")
+        print("Conclusion: the best strategy does NOT beat luck convincingly (need >95%).")
+        print("That is, even the best result is within what luck would give for this number of trials.")
 
 if __name__ == "__main__":
     main()

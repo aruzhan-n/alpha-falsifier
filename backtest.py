@@ -1,29 +1,29 @@
 """
-АГЕНТ-ЭКСПЕРИМЕНТАТОР.
-Берёт позицию (1/0 на каждый день) и считает, сколько бы заработала стратегия.
-Главная защита здесь: НЕ заглядывать в будущее (no lookahead).
+EXPERIMENTER AGENT.
+Takes a position (1/0 for each day) and computes how much the strategy would have earned.
+The main safeguard here: DO NOT peek into the future (no lookahead).
 """
 import numpy as np
 
-# крипта торгуется 365 дней в году -> так пересчитываем дневные числа в годовые
+# crypto trades 365 days a year -> this is how we annualize the daily numbers
 DAYS_PER_YEAR = 365
 
 def strategy_returns(position, daily_return):
     """
-    position[t]      = решение, принятое в конце дня t (по данным дня t).
-    daily_return[t]  = доходность рынка за день t.
+    position[t]      = the decision made at the end of day t (based on day t's data).
+    daily_return[t]  = the market's return over day t.
 
-    Решение, принятое СЕГОДНЯ, может заработать только ЗАВТРА.
-    Поэтому сдвигаем позицию на 1 день вперёд: position.shift(1).
-    Это и есть защита от "заглядывания в будущее".
+    A decision made TODAY can only earn TOMORROW.
+    So we shift the position 1 day forward: position.shift(1).
+    This is precisely the safeguard against "peeking into the future".
     """
     return position.shift(1) * daily_return
 
 def sharpe(returns):
     """
-    Коэффициент Шарпа: средняя доходность / разброс (риск), приведённые к году.
-    Грубо: "сколько прибыли на единицу нервотрёпки". Выше = лучше.
-    Это честнее, чем просто PnL: учитывает риск, а не только прибыль.
+    Sharpe ratio: average return / dispersion (risk), annualized.
+    Roughly: "how much profit per unit of stress". Higher = better.
+    This is fairer than plain PnL: it accounts for risk, not just profit.
     """
     r = returns.dropna()
     if len(r) < 2 or r.std() == 0:
@@ -31,6 +31,6 @@ def sharpe(returns):
     return (r.mean() / r.std()) * np.sqrt(DAYS_PER_YEAR)
 
 def total_return(returns):
-    """Итоговая доходность за весь период (во сколько раз вырос капитал минус 1)."""
+    """Total return over the whole period (how many times capital grew, minus 1)."""
     r = returns.dropna()
     return float((1 + r).prod() - 1)

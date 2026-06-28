@@ -1,13 +1,13 @@
 """
-PERMUTATION TEST (тест на перестановках).
-Вопрос: 3 выживших — это реальный сигнал или везение от множества попыток?
+PERMUTATION TEST.
+Question: are the 3 survivors a real signal or luck from many trials?
 
-Метод: перемешиваем доходности (ломаем связь "сигнал -> будущая доходность",
-оставляя только шум) и прогоняем тот же поиск. Если на ШУМЕ выживает столько же —
-наши 3 это случайность. Если на шуме выживает ~0 — наши 3, возможно, настоящие.
+Method: we shuffle the returns (breaking the "signal -> future return" link,
+leaving only noise) and run the same search. If the same number survives on NOISE,
+our 3 are random. If ~0 survive on noise, our 3 may be real.
 
-Перемешиваем ОТДЕЛЬНО внутри выборки и вне её, чтобы сохранить характер каждого
-периода (бычий / обвал), но сломать тайминг сигнала.
+We shuffle SEPARATELY within in-sample and out-of-sample, to preserve the character of
+each period (bull / crash) while breaking the signal's timing.
 """
 import itertools
 import numpy as np
@@ -16,20 +16,20 @@ import pandas as pd
 from dsl import compile_signal
 from combinations import all_conditions, MIN_SHARPE, MIN_FRAC, MAX_FRAC
 
-N_PERM = 30          # сколько раз перемешать
+N_PERM = 30          # how many times to shuffle
 DAYS = 365
 
 def sharpe_np(x):
-    """Sharpe на numpy-массиве (как в backtest.py, но без pandas)."""
+    """Sharpe on a numpy array (same as in backtest.py, but without pandas)."""
     if len(x) < 2 or x.std() == 0:
         return 0.0
     return (x.mean() / x.std()) * np.sqrt(DAYS)
 
 def count_survivors(positions, ret, split):
-    """Сколько стратегий выжило (is>0.5 и oos>0.5) на данном векторе доходностей."""
+    """How many strategies survived (is>0.5 and oos>0.5) on a given return vector."""
     n = 0
     for pos in positions:
-        lagged = np.empty_like(ret)          # позиция вчера зарабатывает доходность сегодня
+        lagged = np.empty_like(ret)          # yesterday's position earns today's return
         lagged[0] = 0.0
         lagged[1:] = pos[:-1]
         strat = lagged * ret
@@ -42,7 +42,7 @@ def main():
     split = int(len(df) * 0.70)
     ret = df["return_1d"].fillna(0).to_numpy()
 
-    # те же пары, что в combinations.py, с тем же фильтром частоты
+    # the same pairs as in combinations.py, with the same frequency filter
     conds = all_conditions()
     pairs = [(a, b) for a, b in itertools.combinations(conds, 2)
              if a["feature"] != b["feature"]]
@@ -53,34 +53,34 @@ def main():
         frac = pos.mean()
         if MIN_FRAC <= frac <= MAX_FRAC:
             positions.append(pos.astype(float))
-    print(f"Стратегий в поиске: {len(positions)}\n")
+    print(f"Strategies in the search: {len(positions)}\n")
 
-    # --- сколько выжило на РЕАЛЬНЫХ данных ---
+    # --- how many survived on REAL data ---
     real = count_survivors(positions, ret, split)
-    print(f"Выжило на РЕАЛЬНЫХ данных: {real}\n")
+    print(f"Survived on REAL data: {real}\n")
 
-    # --- сколько выживает на ШУМЕ (перемешанные доходности) ---
+    # --- how many survive on NOISE (shuffled returns) ---
     rng = np.random.default_rng(42)
     null_counts = []
     for k in range(N_PERM):
         shuffled = ret.copy()
-        shuffled[:split] = rng.permutation(ret[:split])   # мешаем внутри выборки
-        shuffled[split:] = rng.permutation(ret[split:])   # и отдельно вне её
+        shuffled[:split] = rng.permutation(ret[:split])   # shuffle within in-sample
+        shuffled[split:] = rng.permutation(ret[split:])   # and separately out-of-sample
         null_counts.append(count_survivors(positions, shuffled, split))
 
     null = np.array(null_counts)
-    # p-value: как часто шум даёт не меньше, чем реальные данные
+    # p-value: how often noise gives at least as many as the real data
     p_value = (1 + np.sum(null >= real)) / (1 + N_PERM)
 
-    print(f"Выжившие на шуме за {N_PERM} прогонов: среднее={null.mean():.1f}, "
-          f"максимум={null.max()}, разброс={null.min()}–{null.max()}")
+    print(f"Survivors on noise over {N_PERM} runs: mean={null.mean():.1f}, "
+          f"max={null.max()}, range={null.min()}–{null.max()}")
     print(f"p-value: {p_value:.3f}\n")
 
     print("=" * 60)
     if p_value < 0.05:
-        print("Шум почти никогда не даёт столько выживших -> сигнал, возможно, РЕАЛЬНЫЙ.")
+        print("Noise almost never produces this many survivors -> the signal may be REAL.")
     else:
-        print("Шум даёт примерно столько же выживших -> наши 'находки' это ВЕЗЕНИЕ.")
+        print("Noise produces roughly the same number of survivors -> our 'findings' are LUCK.")
     print("=" * 60)
 
 if __name__ == "__main__":

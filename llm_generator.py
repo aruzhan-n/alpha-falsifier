@@ -1,9 +1,9 @@
 """
-LLM-АГЕНТ-ГЕНЕРАТОР (Claude).
-В отличие от слепого перебора, агент РАССУЖДАЕТ: придумывает экономическую
-гипотезу про рынок и сам переводит её в наш DSL-сигнал {feature, op, threshold}.
+LLM GENERATOR AGENT (Claude).
+Unlike a blind brute-force search, the agent REASONS: it comes up with an economic
+hypothesis about the market and translates it into our DSL signal {feature, op, threshold}.
 
-Structured output гарантирует, что ответ — строго в нашем формате, а не свободный текст.
+Structured output guarantees that the response strictly follows our format rather than being free text.
 """
 import os
 from typing import List, Literal
@@ -12,14 +12,14 @@ from dotenv import load_dotenv
 from pydantic import BaseModel
 import anthropic
 
-load_dotenv()  # подхватывает ключ из файла .env
+load_dotenv()  # picks up the key from the .env file
 
-# --- какие признаки агенту разрешено использовать (наши, из features.py) ---
+# --- which features the agent is allowed to use (ours, from features.py) ---
 ALLOWED = ["return_1d", "momentum_10", "price_vs_ma30"]
 
-# --- форма ответа: агент ОБЯЗАН вернуть именно это (structured output) ---
+# --- response shape: the agent MUST return exactly this (structured output) ---
 class Hypothesis(BaseModel):
-    rationale: str                                        # экономическое обоснование (зачем)
+    rationale: str                                        # economic justification (why)
     feature: Literal["return_1d", "momentum_10", "price_vs_ma30"]
     op: Literal[">", "<"]
     threshold: float
@@ -27,39 +27,39 @@ class Hypothesis(BaseModel):
 class Hypotheses(BaseModel):
     hypotheses: List[Hypothesis]
 
-SYSTEM = """Ты — квант-исследователь в систематическом хедж-фонде.
-Твоя задача: предлагать ФАЛЬСИФИЦИРУЕМЫЕ гипотезы о механизмах рынка биткоина
-(дневные свечи BTC/USDT), каждую — в виде торгового сигнала на нашем DSL.
+SYSTEM = """You are a quant researcher at a systematic hedge fund.
+Your task: propose FALSIFIABLE hypotheses about the mechanisms of the bitcoin market
+(daily BTC/USDT candles), each as a trading signal in our DSL.
 
-Доступные признаки (только эти):
-- return_1d:     дневная доходность, доля (напр. 0.02 = +2% за день). Диапазон порога ~[-0.06, 0.06].
-- momentum_10:   доходность за 10 дней, доля. Диапазон порога ~[-0.15, 0.15].
-- price_vs_ma30: насколько цена выше/ниже 30-дневной средней, доля. Диапазон ~[-0.15, 0.15].
+Available features (only these):
+- return_1d:     daily return, as a fraction (e.g. 0.02 = +2% per day). Threshold range ~[-0.06, 0.06].
+- momentum_10:   return over 10 days, as a fraction. Threshold range ~[-0.15, 0.15].
+- price_vs_ma30: how far the price is above/below the 30-day moving average, as a fraction. Range ~[-0.15, 0.15].
 
-Сигнал = {feature, op (">" или "<"), threshold}. Смысл: "быть в рынке (купить), когда feature op threshold".
+Signal = {feature, op (">" or "<"), threshold}. Meaning: "be in the market (buy) when feature op threshold".
 
-Требования:
-- Каждая гипотеза должна опираться на конкретный механизм (моментум/стадность, разворот после
-  перепроданности, следование тренду и т.п.), а не на случайность.
-- В поле rationale кратко (1-2 предложения) объясни ЭКОНОМИЧЕСКУЮ логику.
-- Предлагай РАЗНЫЕ идеи (разные признаки и направления), а не вариации одной.
-- Будь скептичен: это кандидаты на проверку, а не готовые истины."""
+Requirements:
+- Each hypothesis must rely on a concrete mechanism (momentum/herding, reversal after
+  oversold conditions, trend following, etc.), not on randomness.
+- In the rationale field, briefly (1-2 sentences) explain the ECONOMIC logic.
+- Propose DIFFERENT ideas (different features and directions), not variations of one.
+- Be skeptical: these are candidates to be tested, not established truths."""
 
 def generate(n: int = 5, memory_note: str = None) -> List[Hypothesis]:
     """
-    Просит у Claude n гипотез и возвращает их как список объектов.
-    memory_note (необязательно): текст про прошлый опыт — что уже пробовали и провалили.
+    Asks Claude for n hypotheses and returns them as a list of objects.
+    memory_note (optional): text about past experience — what has already been tried and failed.
     """
-    client = anthropic.Anthropic()  # ключ берётся из окружения (.env)
+    client = anthropic.Anthropic()  # the key is taken from the environment (.env)
 
-    user_msg = f"Предложи {n} разных фальсифицируемых гипотез про BTC."
+    user_msg = f"Propose {n} different falsifiable hypotheses about BTC."
     if memory_note:
         user_msg += (
-            "\n\nВот что уже проверено и какие были результаты "
-            "(is = Sharpe в выборке, oos = Sharpe вне выборки; выживает только если оба > 0.5):\n"
+            "\n\nHere is what has already been tested and what the results were "
+            "(is = in-sample Sharpe, oos = out-of-sample Sharpe; survives only if both > 0.5):\n"
             + memory_note +
-            "\n\nНе повторяй уже проверенные пороги. Предложи ДРУГИЕ идеи или другие пороги. "
-            "В rationale объясни, почему прошлые подходы могли провалиться и какой НОВЫЙ угол ты пробуешь."
+            "\n\nDo not repeat thresholds that have already been tested. Propose DIFFERENT ideas or different thresholds. "
+            "In the rationale, explain why the previous approaches might have failed and what NEW angle you are trying."
         )
 
     resp = client.messages.parse(
@@ -69,29 +69,29 @@ def generate(n: int = 5, memory_note: str = None) -> List[Hypothesis]:
         messages=[{"role": "user", "content": user_msg}],
         output_format=Hypotheses,
     )
-    # сколько токенов потратили (полезно следить за расходом)
+    # how many tokens were spent (useful for tracking cost)
     u = resp.usage
-    print(f"[потрачено токенов: вход {u.input_tokens}, выход {u.output_tokens}]\n")
+    print(f"[tokens spent: input {u.input_tokens}, output {u.output_tokens}]\n")
     return resp.parsed_output.hypotheses
 
 def main():
-    # дружелюбная проверка ключа
+    # friendly key check
     key = os.getenv("ANTHROPIC_API_KEY", "")
-    if not key or key.startswith("сюда"):
-        print("Ключ не задан. Открой файл .env и впиши свой ключ Anthropic после '='.")
+    if not key or not key.startswith("sk-ant-"):
+        print("Key is not set. Open the .env file and enter your Anthropic key after the '='.")
         return
 
     try:
         hyps = generate(5)
     except anthropic.AuthenticationError:
-        print("Ключ неверный. Проверь .env — там должен быть рабочий ключ Anthropic.")
+        print("Invalid key. Check .env — it should contain a working Anthropic key.")
         return
 
-    print("=== Гипотезы от LLM-агента ===\n")
+    print("=== Hypotheses from the LLM agent ===\n")
     for i, h in enumerate(hyps, 1):
         signal = {"feature": h.feature, "op": h.op, "threshold": h.threshold}
         print(f"{i}. {h.rationale}")
-        print(f"   -> сигнал: {signal}\n")
+        print(f"   -> signal: {signal}\n")
 
 if __name__ == "__main__":
     main()

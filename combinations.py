@@ -1,10 +1,10 @@
 """
-БОЛЬШОЙ ПРОГОН: комбинации из двух условий (И).
-Ищем избирательные сигналы, которые работают и в выборке, и вне её.
+LARGE RUN: combinations of two conditions (AND).
+We look for selective signals that work both in-sample and out-of-sample.
 
-Фильтр частоты: стратегия должна быть в рынке от 5% до 70% времени.
-Иначе это либо "почти никогда не торгует" (шум), либо "почти всегда в рынке"
-(замаскированный 'купи и держи', а не стратегия).
+Frequency filter: a strategy must be in the market between 5% and 70% of the time.
+Otherwise it is either "almost never trades" (noise), or "almost always in the market"
+(a disguised 'buy and hold', not a strategy).
 """
 import itertools
 import numpy as np
@@ -14,9 +14,9 @@ from dsl import compile_signal, describe
 from backtest import strategy_returns, sharpe, total_return
 
 MIN_SHARPE = 0.5
-MIN_FRAC, MAX_FRAC = 0.05, 0.70     # допустимая доля времени в рынке
+MIN_FRAC, MAX_FRAC = 0.05, 0.70     # allowed fraction of time in the market
 
-# грубая сетка условий (чтобы число пар было разумным)
+# coarse grid of conditions (to keep the number of pairs reasonable)
 GRID = {
     "return_1d":     np.round(np.linspace(-0.05, 0.05, 7), 4),
     "momentum_10":   np.round(np.linspace(-0.12, 0.12, 7), 4),
@@ -37,22 +37,22 @@ def run():
     split = int(len(df) * 0.70)
 
     bh = df["return_1d"]
-    print(f"Бенчмарк 'купил и держи': Sharpe={sharpe(bh):.2f}, итог={total_return(bh):+.0%}\n")
+    print(f"'Buy and hold' benchmark: Sharpe={sharpe(bh):.2f}, total={total_return(bh):+.0%}\n")
 
     conds = all_conditions()
-    # пары из РАЗНЫХ признаков (чтобы условия не противоречили друг другу)
+    # pairs from DIFFERENT features (so the conditions don't contradict each other)
     pairs = [(a, b) for a, b in itertools.combinations(conds, 2)
              if a["feature"] != b["feature"]]
-    print(f"Сгенерировано пар-кандидатов: {len(pairs)}\n")
+    print(f"Candidate pairs generated: {len(pairs)}\n")
 
     tested, profitable_is, survivors = 0, 0, []
     for a, b in pairs:
         signal = {"all": [a, b]}
         pos = compile_signal(signal, df)
 
-        frac = pos.mean()                       # доля времени в рынке
+        frac = pos.mean()                       # fraction of time in the market
         if not (MIN_FRAC <= frac <= MAX_FRAC):
-            continue                            # отсеиваем вырожденные
+            continue                            # filter out degenerate cases
         tested += 1
 
         ret = strategy_returns(pos, df["return_1d"])
@@ -65,18 +65,18 @@ def run():
             survivors.append((signal, is_sharpe, oos_sharpe, frac))
 
     print("=" * 60)
-    print(f"Проверено (после фильтра частоты): {tested}")
-    print(f"Прибыльных в выборке:              {profitable_is}")
-    print(f"ВЫЖИЛИ вне выборки:                {len(survivors)}")
+    print(f"Tested (after frequency filter):   {tested}")
+    print(f"Profitable in-sample:              {profitable_is}")
+    print(f"SURVIVED out-of-sample:            {len(survivors)}")
     print("=" * 60)
 
     if survivors:
-        survivors.sort(key=lambda x: x[2], reverse=True)   # по oos Sharpe
-        print("\nВыжившие (топ-10 по Sharpe вне выборки):")
+        survivors.sort(key=lambda x: x[2], reverse=True)   # by oos Sharpe
+        print("\nSurvivors (top 10 by out-of-sample Sharpe):")
         for signal, is_s, oos_s, frac in survivors[:10]:
-            print(f"  is={is_s:.2f} oos={oos_s:.2f} в рынке {frac:.0%} | {describe(signal)}")
+            print(f"  is={is_s:.2f} oos={oos_s:.2f} in market {frac:.0%} | {describe(signal)}")
     else:
-        print("\nНи одна пара не выжила.")
+        print("\nNo pair survived.")
 
 if __name__ == "__main__":
     run()
